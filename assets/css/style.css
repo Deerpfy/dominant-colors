@@ -1,0 +1,388 @@
+/* Dominant Color Extractor
+   A near-monochrome dark instrument: the only color on screen comes from the
+   user's extracted palette, so the chrome defers entirely to the swatches.
+   Mobile-first. No gradients, no shadows, no glow (depth comes from tonal
+   layering and 1px borders). Fully offline: a native font stack is used
+   because the project forbids fetching any web font. */
+
+/* ---- Reset ---- */
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  /* Native stack: refined OS fonts (Segoe UI Variable on Windows, SF on macOS)
+     rather than a generic default, since no web font may be fetched offline. */
+  font-family: -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+  overflow-x: hidden; /* safety net: never allow sideways scroll on narrow phones */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+img { max-width: 100%; }
+
+button { font: inherit; color: inherit; }
+
+/* ---- Tokens ---- */
+:root {
+  /* Color roles (single source of truth). */
+  --color-bg: #0E0E10;
+  --color-surface: #161619;
+  --color-surface-2: #1D1D21;
+  --color-border: #2A2A31;
+  --color-border-strong: #3C3C45;
+  --color-text: #F3F3F5;
+  --color-text-secondary: #A6A6AE;
+  --color-text-tertiary: #888891;
+  --color-focus: #F3F3F5;
+
+  /* Mobile-compressed spacing scale (bumped up at wider breakpoints below). */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 20px;
+  --space-xl: 28px;
+  --space-2xl: 44px;
+
+  --radius: 16px;
+  --radius-sm: 10px;
+  --maxw: 760px;
+
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", "Segoe UI Mono", Consolas, "Liberation Mono", monospace;
+}
+
+/* ---- Layout shell ---- */
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100dvh; /* dynamic viewport unit: footer anchors to the visible area */
+}
+
+.container {
+  width: 100%;
+  max-width: var(--maxw);
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  padding-top: var(--space-2xl);
+  padding-bottom: var(--space-2xl);
+  /* max() keeps a sane floor on devices with zero safe-area insets */
+  padding-left: max(var(--space-lg), env(safe-area-inset-left));
+  padding-right: max(var(--space-lg), env(safe-area-inset-right));
+}
+
+/* ---- Masthead ---- */
+.masthead { display: flex; flex-direction: column; gap: var(--space-sm); }
+
+.title {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+}
+
+.tagline {
+  margin: 0;
+  max-width: 46ch;
+  font-size: 16px;
+  color: var(--color-text-secondary);
+}
+
+/* ---- Drop zone ---- */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-height: 188px;
+  padding: var(--space-xl) var(--space-lg);
+  text-align: center;
+  background: var(--color-surface);
+  border: 1.5px dashed var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.dropzone:hover { border-color: var(--color-border-strong); }
+
+.dropzone.is-drag {
+  border-color: var(--color-border-strong);
+  border-style: solid;
+  background: var(--color-surface-2);
+}
+
+.dropzone__icon {
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--space-sm);
+  color: var(--color-text-secondary);
+}
+
+.dropzone__primary { margin: 0; font-size: 17px; font-weight: 600; }
+.dropzone__secondary { margin: 0; font-size: 15px; color: var(--color-text-secondary); }
+.dropzone__hint { margin: var(--space-sm) 0 0; font-size: 13.5px; color: var(--color-text-tertiary); }
+
+/* ---- Notice (inline status: errors, hints, result summary) ---- */
+.notice {
+  margin: var(--space-md) 0 0;
+  min-height: 1.4em;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+.notice:empty { margin: 0; min-height: 0; }
+.notice--error { color: var(--color-text); }
+
+/* ---- Count selector (segmented control) ---- */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.controls__label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.segmented { display: inline-flex; gap: var(--space-sm); }
+
+.segmented__btn {
+  min-width: 48px;
+  min-height: 44px; /* touch target floor */
+  padding: 0 14px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.segmented__btn:hover { border-color: var(--color-border-strong); background: var(--color-surface-2); }
+
+.segmented__btn.is-active {
+  /* Inverted "pressed key" state reads clearly without introducing any color. */
+  background: var(--color-text);
+  color: var(--color-bg);
+  border-color: var(--color-text);
+}
+
+/* ---- Preview thumbnail ---- */
+.preview { display: flex; justify-content: center; }
+
+.preview__img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 240px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+/* ---- Results ---- */
+.results { display: flex; flex-direction: column; gap: var(--space-lg); }
+
+.results__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.results__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Understated text-link action with a trailing chevron. */
+.link-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  color: var(--color-text);
+  font-size: 15px;
+  cursor: pointer;
+}
+.link-action .icon { transition: transform 160ms ease; }
+.link-action:hover .icon { transform: translateX(2px); }
+.link-action.is-copied { color: var(--color-text-secondary); }
+
+/* ---- Swatch grid ---- */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-md);
+}
+
+.swatch {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.swatch__chip {
+  height: 88px;
+  width: 100%;
+  /* hairline divider seats very light colors against the panel below */
+  border-bottom: 1px solid var(--color-border);
+}
+
+.swatch__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.swatch__codes { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.swatch__hex {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.swatch__rgb {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.swatch__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  background: transparent;
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.swatch__copy:hover { border-color: var(--color-border-strong); background: var(--color-surface-2); }
+.swatch__copy.is-copied { color: var(--color-text-secondary); }
+
+/* ---- Empty state ---- */
+.empty {
+  margin: 0;
+  padding: var(--space-lg) 0;
+  font-size: 15px;
+  color: var(--color-text-tertiary);
+}
+
+/* ---- Footer ---- */
+.foot {
+  width: 100%;
+  max-width: var(--maxw);
+  padding-top: var(--space-lg);
+  padding-bottom: max(var(--space-lg), env(safe-area-inset-bottom));
+  padding-left: max(var(--space-lg), env(safe-area-inset-left));
+  padding-right: max(var(--space-lg), env(safe-area-inset-right));
+}
+.foot p { margin: 0; font-size: 13px; color: var(--color-text-tertiary); }
+
+/* ---- Icons ---- */
+.icon { width: 1.05em; height: 1.05em; display: inline-block; flex: 0 0 auto; }
+
+/* ---- Utilities ---- */
+.is-hidden { display: none !important; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-sm);
+  top: -48px;
+  z-index: 10;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  transition: top 160ms ease;
+}
+.skip-link:focus { top: var(--space-sm); }
+
+/* ---- Focus ---- */
+:where(a, button, [role="button"], input):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---- Reveal animation ---- */
+@keyframes swatch-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.swatch { animation: swatch-in 320ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .swatch { animation: none; }
+  *, *::before, *::after {
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* ---- Breakpoints (min-width, mobile-first) ---- */
+@media (min-width: 600px) {
+  :root {
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 36px;
+    --space-2xl: 56px;
+  }
+  .title { font-size: 32px; }
+  .tagline { font-size: 17px; }
+  .dropzone { min-height: 220px; }
+}
+
+@media (min-width: 900px) {
+  :root { --space-2xl: 72px; }
+  .title { font-size: 36px; }
+}

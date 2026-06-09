@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Extract the dominant colors from any image as a HEX and RGB palette. Runs entirely in your browser with no upload.">
+  <title>Dominant Color Extractor</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="page">
+    <main id="main" class="container">
+
+      <header class="masthead">
+        <h1 class="title">Dominant Color Extractor</h1>
+        <p class="tagline">Pull the key colors out of any image. Everything runs on your device. Nothing is uploaded.</p>
+      </header>
+
+      <section class="panel" aria-label="Load an image">
+        <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Drop an image here, or activate to choose a file">
+          <input id="fileInput" class="visually-hidden" type="file" accept="image/*" tabindex="-1">
+          <svg class="icon dropzone__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <p class="dropzone__primary">Drop an image here</p>
+          <p class="dropzone__secondary">or click to choose a file</p>
+          <p class="dropzone__hint">PNG, JPG, GIF, or WebP. The file stays on your device.</p>
+        </div>
+        <p id="notice" class="notice" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="controls" aria-label="Number of colors to extract">
+        <span class="controls__label" id="countLabel">Colors</span>
+        <div class="segmented" role="group" aria-labelledby="countLabel" id="countGroup">
+          <button type="button" class="segmented__btn" data-count="4" aria-pressed="false">4</button>
+          <button type="button" class="segmented__btn is-active" data-count="6" aria-pressed="true">6</button>
+          <button type="button" class="segmented__btn" data-count="8" aria-pressed="false">8</button>
+          <button type="button" class="segmented__btn" data-count="12" aria-pressed="false">12</button>
+        </div>
+      </section>
+
+      <section id="previewSection" class="preview is-hidden" aria-label="Loaded image preview">
+        <img id="previewImg" class="preview__img" alt="Preview of the loaded image" decoding="async">
+      </section>
+
+      <section id="resultsSection" class="results is-hidden" aria-label="Extracted palette">
+        <div class="results__head">
+          <h2 class="results__title">Palette</h2>
+          <button type="button" id="copyAll" class="link-action">
+            <span class="btn__label">Copy all</span>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+        <div id="swatches" class="swatches"></div>
+      </section>
+
+      <p id="emptyState" class="empty">Your palette will appear here.</p>
+
+    </main>
+
+    <footer class="foot">
+      <p>Runs fully offline. No server, no upload, no network request.</p>
+    </footer>
+  </div>
+
+  <script src="assets/js/tool.js"></script>
+</body>
+</html>
